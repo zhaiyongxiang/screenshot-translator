@@ -4,10 +4,13 @@
     python -m screenshot_translator.webui --port 8765
 然后浏览器打开 http://127.0.0.1:8765
 
-演示界面提供设计书要求的入口：粘贴 / 拖入 / 选择文件提交、目标语种选择、本地处理开关、
-隐私提示确认、分阶段状态、对照 / 覆盖视图切换、双向定位、单块重试、重试全部、手动改字、
-复制、导出（对照文档 / 纯译文）、取消。接口全部直接调用 TranslationEngine，不在界面层
-重写任何业务规则。
+演示界面提供设计书要求的入口：粘贴 / 拖入 / 选择文件 / 截图按键提交、目标语种选择、
+本地处理开关、隐私提示确认、分阶段状态、对照 / 覆盖视图切换、双向定位、单块重试、
+重试全部、手动改字、复制、导出（对照文档 / 纯译文）、取消。接口全部直接调用
+TranslationEngine，不在界面层重写任何业务规则。
+
+截图按键（/api/capture）：本机服务弹全屏框选窗（screencapture 模块），截到的区域与
+粘贴 / 拖入 / 选择文件完全同路，交给 TranslationEngine.submit()。
 
 注意：这是本机演示服务，默认只监听 127.0.0.1；OCR 结果来自 --ocr-json / --ocr-cmd，
 不传则识别为空（界面会提示"无文字"）。翻译默认用离线 EchoProvider。
@@ -22,6 +25,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Optional
 
+from . import screencapture
 from .config import AppConfig
 from .pipeline import TranslationEngine
 from .recognition import CommandRecognizer, DefaultRecognizer, JsonRecognizer
@@ -79,8 +83,14 @@ def _make_handler(holder: _EngineHolder):
         def do_POST(self):
             route = self.path.split("?", 1)[0]
             try:
-                with holder.lock:
-                    payload = self._dispatch(route, self._body())
+                body = self._body()
+                if route == "/api/capture":
+                    # 框选期间可能在等用户操作（最长 120 秒），不占引擎锁，避免卡住其它动作；
+                    # 截到图后再持锁提交，保证与会话状态串行。
+                    payload = self._capture(holder, body)
+                else:
+                    with holder.lock:
+                        payload = self._dispatch(route, body)
                 self._json(payload)
             except Exception as exc:                 # 演示服务：异常转为可读消息，不中断会话
                 self._json({"status": "error", "message": "服务端异常：%s: %s"
@@ -92,7 +102,11 @@ def _make_handler(holder: _EngineHolder):
                 return {"targets": eng.languages.targets(),
                         "default_target": eng.languages.default_target("zh"),
                         "privacy_prompt": __import__("screenshot_translator.privacy", fromlist=["PrivacyBoundary"])
-                        .PrivacyBoundary.access_prompt()}
+                        .PrivacyBoundary.access_prompt(),
+                        "capture_supported": screencapture.supported()}
+            if route == "/api/capture":
+                # 由本机服务弹出全屏框选窗；该路由在 do_POST 里已单独处理，这里不可达
+                return {"status": "error", "message": "capture 路由应走 do_POST"}
             if route == "/api/submit":
                 try:
                     data = base64.b64decode(body.get("image_base64") or "", validate=False)
@@ -151,6 +165,37 @@ def _make_handler(holder: _EngineHolder):
         def _with_snapshot(eng: TranslationEngine, res) -> dict:
             out = res.to_dict()
             out["snapshot"] = eng.snapshot()
+            return out
+
+        @staticmethod
+        def _capture(holder: _EngineHolder, body: dict) -> dict:
+            """截图按键的服务端部分：弹原生框选窗 → 把截到的区域当一张新截图提交。
+
+            截到的图与粘贴 / 拖入 / 选择文件完全同路：过同一套输入校验、敏感扫描、
+            质量门与编排；本处不做任何内容判定。
+            框选等待用户操作时不吃引擎锁（其它动作不受影响），截到图后再持锁提交。
+            """
+            if not screencapture.supported():
+                return {"status": "capture_unavailable",
+                        "message": screencapture.UNAVAILABLE_MESSAGE}
+            try:
+                cap = screencapture.capture_interactive(timeout=float(body.get("timeout") or 120.0))
+            except screencapture.CaptureCancelled:
+                return {"status": "capture_cancelled", "message": "已取消截图，未提交任何内容"}
+            except screencapture.CaptureUnavailable as exc:
+                return {"status": "capture_unavailable", "message": str(exc)}
+            with holder.lock:
+                eng = holder.engine
+                res = eng.submit(cap.data, filename="screenshot.png",
+                                 ui_lang=body.get("ui_lang", "zh"),
+                                 target_lang=body.get("target_lang"),
+                                 local_only=bool(body.get("local_only", False)),
+                                 privacy_ack=bool(body.get("privacy_ack", True)))
+                out = res.to_dict()
+                out["snapshot"] = eng.snapshot()
+            out["capture"] = {"width": cap.width, "height": cap.height,
+                              "region": list(cap.region),
+                              "image_base64": base64.b64encode(cap.data).decode("ascii")}
             return out
 
     return Handler

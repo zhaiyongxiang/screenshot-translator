@@ -26,7 +26,10 @@ def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="screenshot_translator",
         description="截图翻译工具（v2.0 设计实现）：识别截图中的文字并翻译为指定目标语种。")
-    p.add_argument("image", help="截图文件路径（PNG / JPG / WebP / BMP）")
+    p.add_argument("image", nargs="?", default=None,
+                   help="截图文件路径（PNG / JPG / WebP / BMP）；用 --shot 时可省略")
+    p.add_argument("--shot", action="store_true",
+                   help="截图按键：先弹全屏框选，把选中区域当作截图提交（仅 Windows 桌面）")
     p.add_argument("--target", "-t", default=None, help="目标语种代码，默认按界面语种取配置默认值")
     p.add_argument("--ui-lang", default="zh", help="界面语种，决定默认目标语种（默认 zh → en）")
     p.add_argument("--ocr-json", default=None, help="离线 OCR 结果 JSON（无外部 OCR 时使用）")
@@ -119,19 +122,40 @@ def main(argv: Optional[List[str]] = None) -> int:
     args = build_parser().parse_args(argv)
     color = (not args.no_color) and sys.stdout.isatty()
 
-    with open(args.image, "rb") as f:
-        data = f.read()
+    if args.shot:
+        # 截图按键：先框选截图，产出 PNG 字节后走与文件提交完全相同的链路
+        from . import screencapture
+        if not screencapture.supported():
+            print(screencapture.UNAVAILABLE_MESSAGE)
+            return 1
+        try:
+            cap = screencapture.capture_interactive()
+        except screencapture.CaptureCancelled:
+            print("已取消截图，未提交任何内容")
+            return 1
+        except screencapture.CaptureUnavailable as exc:
+            print(str(exc))
+            return 1
+        data, source_name = cap.data, "screenshot.png"
+        # 用 stderr，避免污染 --json 的结构化输出
+        print("已截取 %dx%d 区域，开始识别与翻译…" % (cap.width, cap.height), file=sys.stderr)
+    else:
+        if not args.image:
+            build_parser().error("缺少 IMAGE 参数（或用 --shot 现场截图）")
+        with open(args.image, "rb") as f:
+            data = f.read()
+        source_name = args.image
 
     engine = _engine_from_args(args)
     kwargs = dict(ui_lang=args.ui_lang, target_lang=args.target,
                   allow_first_frame=args.allow_first_frame, local_only=args.local_only,
                   privacy_ack=not args.no_privacy_ack)
-    result = engine.submit(data, filename=args.image, **kwargs)
+    result = engine.submit(data, filename=source_name, **kwargs)
 
     if result.status == STATUS_PENDING_CONFIRM and args.confirm:
         result = engine.confirm(result.task_seq, args.confirm)
         if args.retake and result.status == STATUS_RETAKE:
-            result = engine.submit(data, filename=args.image, **kwargs)
+            result = engine.submit(data, filename=source_name, **kwargs)
 
     if result.status == "done":
         if args.view != "compare":
