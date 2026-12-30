@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>截图翻译工具 · 本地演示</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #ffffff; --line: #e2e5ea; --text: #1d2330; --muted: #6b7482;
+    --brand: #1c4e9c; --brand-weak: #e8effb; --ok: #1a7f37; --warn: #b26a00; --bad: #c0392b;
+    --shadow: 0 1px 3px rgba(20, 30, 50, .08), 0 6px 20px rgba(20, 30, 50, .06);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 14px/1.6 -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; }
+  header { background: var(--card); border-bottom: 1px solid var(--line); padding: 14px 24px;
+           display: flex; align-items: center; gap: 12px; }
+  header h1 { font-size: 17px; margin: 0; }
+  header .ver { color: var(--muted); font-size: 12px; }
+  main { max-width: 1320px; margin: 18px auto 40px; padding: 0 18px; display: grid;
+         grid-template-columns: 320px 1fr; gap: 16px; align-items: start; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+          box-shadow: var(--shadow); padding: 14px 16px; }
+  .card h2 { font-size: 14px; margin: 0 0 10px; }
+  .drop { border: 2px dashed #b9c3d3; border-radius: 8px; padding: 18px 12px; text-align: center;
+          color: var(--muted); cursor: pointer; transition: .15s; user-select: none; }
+  .drop.hover { border-color: var(--brand); background: var(--brand-weak); }
+  .drop strong { color: var(--brand); }
+  .row { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
+  label.chk { display: flex; gap: 6px; align-items: center; color: var(--muted); font-size: 12px; }
+  select, button, input[type=text] { font: inherit; border-radius: 6px; border: 1px solid var(--line);
+          padding: 6px 10px; background: #fff; color: var(--text); }
+  button { cursor: pointer; }
+  button.primary { background: var(--brand); color: #fff; border-color: var(--brand); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .msg { margin-top: 10px; padding: 8px 10px; border-radius: 6px; font-size: 13px; display: none; }
+  .msg.show { display: block; }
+  .msg.info { background: var(--brand-weak); color: #163d7a; }
+  .msg.warn { background: #fff4e0; color: #8a5300; }
+  .msg.err  { background: #fdeceb; color: #a1261b; }
+  .tabs { display: flex; gap: 6px; margin-bottom: 10px; }
+  .tabs button { border-radius: 999px; padding: 4px 14px; font-size: 13px; }
+  .tabs button.on { background: var(--brand); color: #fff; border-color: var(--brand); }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; }
+  tr.item { cursor: pointer; }
+  tr.item:hover { background: #fafbfd; }
+  tr.item.active { background: var(--brand-weak); }
+  td.orig { white-space: pre-wrap; }
+  .tag { display: inline-block; font-size: 12px; padding: 1px 7px; border-radius: 999px;
+         white-space: nowrap; border: 1px solid transparent; }
+  .tag.success { background: #e7f6ec; color: var(--ok); }
+  .tag.skipped { background: #eef1f5; color: var(--muted); }
+  .tag.failed, .tag.partial { background: #fdeceb; color: var(--bad); }
+  .tag.ph { background: #fff4e0; color: var(--warn); }
+  .tag.review { background: #fff4e0; color: var(--warn); }
+  .tag.sens { background: #f3e8ff; color: #7a2fb0; }
+  .acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  .acts button { font-size: 12px; padding: 4px 10px; }
+  .overlay-wrap { position: relative; display: inline-block; max-width: 100%; }
+  .overlay-wrap img { max-width: 100%; display: block; border-radius: 6px; border: 1px solid var(--line); }
+  .bubble { position: absolute; background: rgba(28, 78, 156, .92); color: #fff; font-size: 12px;
+            line-height: 1.35; padding: 2px 6px; border-radius: 4px; max-width: 260px;
+            overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+  .bubble.failed { background: rgba(192, 57, 43, .92); }
+  .bubble.skipped { background: rgba(107, 116, 130, .85); }
+  .bubble.active { outline: 2px solid #ffd666; }
+  .meta { color: var(--muted); font-size: 12px; margin-top: 8px; word-break: break-all; }
+  pre.export { background: #fbfcfd; border: 1px dashed var(--line); border-radius: 6px; padding: 10px;
+               white-space: pre-wrap; font-size: 12.5px; margin: 8px 0 0; max-height: 260px; overflow: auto; }
+  .kv { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .kv span { font-size: 12px; background: #f0f2f6; color: var(--muted); padding: 1px 8px; border-radius: 4px; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>截图翻译工具</h1>
+  <span class="ver">本地演示 · 模块设计 v2.0 实现 · 离线 Echo 译文（接入真实翻译见 README）</span>
+</header>
+<main>
+  <section class="card" id="panel-left">
+    <h2>1. 提交截图</h2>
+    <div class="drop" id="drop" tabindex="0">
+      点击选择 / 拖入截图 / <strong>Ctrl+V 粘贴</strong><br>
+      <span style="font-size:12px">PNG / JPG / WebP / BMP，≤10MB，≤4000×4000</span>
+    </div>
+    <input type="file" id="file" accept="image/png,image/jpeg,image/webp,image/bmp" class="hidden">
+    <div class="row">
+      <span style="color:var(--muted);font-size:12px">目标语种</span>
+      <select id="target"></select>
+      <label class="chk"><input type="checkbox" id="localOnly"> 本地处理</label>
+    </div>
+    <div class="row">
+      <label class="chk"><input type="checkbox" id="ack" checked> 已知悉：本图将送去识别与翻译，敏感信息请先打码</label>
+    </div>
+    <div class="row">
+      <button class="primary" id="btnSubmit" disabled>开始识别与翻译</button>
+      <button id="btnCancel" disabled>取消</button>
+    </div>
+    <div class="msg" id="msg"></div>
+    <div class="kv hidden" id="kv"></div>
+    <h2 style="margin-top:16px">状态与事件</h2>
+    <div class="meta" id="events">—</div>
+    <div class="meta" id="metrics"></div>
+  </section>
+
+  <section class="card" id="panel-right">
+    <div class="tabs">
+      <button id="tabCompare" class="on">对照视图</button>
+      <button id="tabOverlay">覆盖视图</button>
+      <span style="flex:1"></span>
+      <button id="btnRetryAll">重试全部失败</button>
+      <button id="btnCopyAll">复制全部译文</button>
+    </div>
+    <div id="viewCompare">
+      <table>
+        <thead><tr><th style="width:42px">#</th><th style="width:64px">块ID</th><th style="width:128px">状态 / 占位</th>
+        <th>原文</th><th>译文</th><th style="width:96px">操作</th></tr></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+    <div id="viewOverlay" class="hidden">
+      <div class="overlay-wrap" id="overlayWrap"><img id="overlayImg" alt=""></div>
+      <div class="meta">译文气泡按识别坐标框贴在原文位置；失败块以红色占位，点击气泡可双向定位。</div>
+    </div>
+    <div id="exportBox" class="hidden">
+      <h2 style="margin-top:14px">导出文本</h2>
+      <div class="row">
+        <select id="exportMode">
+          <option value="bilingual_doc">对照文档（保留状态标签）</option>
+          <option value="plain_translation">纯译文（不带标签）</option>
+        </select>
+        <button id="btnExport">刷新导出</button>
+      </div>
+      <pre class="export" id="exportText"></pre>
+    </div>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+let state = { task_seq: 0, imageUrl: null, lastModel: null };
+
+function showMsg(text, kind) {
+  const m = $("msg");
+  if (!text) { m.className = "msg"; return; }
+  m.className = "msg show " + (kind || "info");
+  m.textContent = text;
+}
+
+async function api(path, body) {
+  const res = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" },
+                                 body: JSON.stringify(body || {}) });
+  return res.json();
+}
+
+function fmtEvents(ev) { return ev && ev.length ? ev.join("  ·  ") : "—"; }
+
+function render(snap) {
+  const model = snap.model;
+  const tbody = $("tbody");
+  tbody.innerHTML = "";
+  if (!model || !model.items) {
+    $("viewCompare").classList.add("hidden");
+    $("viewOverlay").classList.add("hidden");
+    $("exportBox").classList.add("hidden");
+    return;
+  }
+  $("viewCompare").classList.remove("hidden");
+  $("exportBox").classList.remove("hidden");
+  $("viewOverlay").classList.toggle("hidden", snap.view !== "overlay");
+
+  for (const it of model.items) {
+    const tr = document.createElement("tr");
+    tr.className = "item" + (model.active_block_id === it.block_id ? " active" : "");
+    const statusMap = { success: "成功", skipped: "跳过", failed: "失败", partial: "部分成功" };
+    let tags = `<span class="tag ${it.status}">${statusMap[it.status] || it.status}</span>`;
+    if (it.placeholder) tags += ` <span class="tag ph">${it.placeholder}</span>`;
+    if (it.sensitive) tags += ` <span class="tag sens">敏感</span>`;
+    if (it.retryable) tags += ` <span class="tag ph">可重试</span>`;
+    const expandBtn = it.status === "partial" && it.translated
+        ? `<button data-act="expand" data-id="${it.block_id}">${model.expanded && model.expanded[it.block_id] ? "收起片段" : "展开片段"}</button>` : "";
+    const retryBtn = (it.status === "failed" || it.status === "partial")
+        ? `<button data-act="retry" data-id="${it.block_id}">重试</button>` : "";
+    tr.innerHTML = `<td>${it.reading_order + 1}</td><td>${it.block_id}</td><td>${tags}</td>
+      <td class="orig">${escapeHtml(it.original)}</td>
+      <td class="orig">${escapeHtml(it.translated || "")}${it.status === "partial" && !model.expanded?.[it.block_id] ? "（已得片段已折叠）" : ""}</td>
+      <td><button data-act="edit" data-id="${it.block_id}">改字</button> ${retryBtn} ${expandBtn}</td>`;
+    tbody.appendChild(tr);
+  }
+
+  // 覆盖视图气泡
+  const wrap = $("overlayWrap");
+  const img = $("overlayImg");
+  if (state.imageUrl) { img.src = state.imageUrl; }
+  wrap.querySelectorAll(".bubble").forEach(b => b.remove());
+  const dims = snap.image_size || [img.naturalWidth || 1, img.naturalHeight || 1];
+  model.items.forEach(it => {
+    if (!it.bbox) return;
+    const [x, y, w, h] = it.bbox;
+    const b = document.createElement("div");
+    b.className = "bubble " + it.status + (model.active_block_id === it.block_id ? " active" : "");
+    b.dataset.id = it.block_id;
+    b.style.left = (x / dims[0] * 100) + "%";
+    b.style.top = (y / dims[1] * 100) + "%";
+    b.textContent = it.placeholder ? `${it.original} ${it.placeholder}` : (it.translated || it.original);
+    b.onclick = () => locate(it.block_id);
+    wrap.appendChild(b);
+  });
+
+  $("exportBox").classList.remove("hidden");
+  refreshExport();
+  $("kv").classList.remove("hidden");
+  $("kv").innerHTML = `<span>任务 #${snap.task_seq}</span><span>目标 ${snap.target_lang || "-"}</span>
+    <span>整图级 ${snap.image_level}</span><span>${snap.cached ? "命中会话缓存" : "未命中缓存"}</span>
+    ${snap.local_only ? "<span>本地处理</span>" : ""}${snap.scope_note ? `<span>${snap.scope_note}</span>` : ""}`;
+}
+
+function escapeHtml(s) {
+  return (s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+async function refreshExport() {
+  const mode = $("exportMode").value;
+  const res = await api("/api/export", { mode });
+  $("exportText").textContent = res.text || "（暂无导出内容）";
+}
+
+async function locate(id) {
+  const snap = await api("/api/locate", { block_id: id });
+  render(snap); applyEvents(snap);
+}
+
+function applyEvents(snap) {
+  $("events").textContent = fmtEvents(snap.events);
+  if (snap.metrics) {
+    const q = snap.metrics.quality_gate, o = snap.metrics.orchestration, p = snap.metrics.privacy;
+    const parts = [];
+    if (q) parts.push(`质量门 ok ${q.ok} / fail ${q.failed}`);
+    if (o) parts.push(`编排 ok ${o.ok} / fail ${o.failed} / 敏感拦截 ${o.sensitive_blocked}`);
+    if (p) parts.push(`隐私命中 ${JSON.stringify(p.sensitive_types)}`);
+    $("metrics").textContent = parts.join(" ｜ ");
+  }
+}
+
+async function afterAction(res) {
+  showMsg(res.message || "", res.message && res.message.includes("敏感") ? "warn" :
+          (res.status === "done" ? "info" : "warn"));
+  if (res.status === "pending_confirm") {
+    showMsg((res.message || "") + `（${res.confirm_timeout_seconds} 秒内无操作按取消处理）`, "warn");
+    const box = $("msg");
+    const acts = document.createElement("div");
+    acts.className = "acts";
+    acts.innerHTML = `<button class="primary" data-c="continue">确认继续</button>
+      <button data-c="retake">重新截图</button><button data-c="cancel">取消</button>`;
+    acts.querySelectorAll("button").forEach(btn => btn.onclick = async () => {
+      const r = await api("/api/confirm", { action: btn.dataset.c });
+      handleResult(r);
+    });
+    box.appendChild(acts);
+  }
+  $("events").textContent = fmtEvents(res.events);
+  if (res.model) {
+    const snap = await api("/api/snapshot", {});
+    render(snap); applyEvents(snap);
+  }
+  $("btnCancel").disabled = !(res.task_seq > 0 && res.status !== "done" && res.status !== "cancelled");
+}
+
+function handleResult(res) {
+  if (res.status === "rejected" || res.status === "quality_invalid" || res.status === "no_text_found") {
+    showMsg(res.message, "err");
+  } else if (res.status === "done" && res.cached) {
+    showMsg("命中会话缓存：同图同目标语种，直接复用已有结果", "info");
+  } else if (res.status === "done") {
+    showMsg(res.message || "已完成：默认对照视图，可切覆盖视图、点条目定位、单块重试或改字。", res.message ? "warn" : "info");
+  } else if (res.status === "cancelled" || res.status === "superseded") {
+    showMsg(res.message, "warn");
+  } else {
+    showMsg(res.message || "", "info");
+  }
+  afterAction(res);
+}
+
+async function submitFile(blob) {
+  if (!blob) return;
+  if (!$("ack").checked) { showMsg("请先勾选风险提示确认（接入层只提示风险并取确认，不做内容判定）", "warn"); return; }
+  const buf = await blob.arrayBuffer();
+  const b64 = btoa(String.fromCharCode(...new Uint8Array(buf)));
+  state.imageUrl = URL.createObjectURL(blob);
+  const res = await api("/api/submit", {
+    image_base64: b64, target_lang: $("target").value || null, local_only: $("localOnly").checked
+  });
+  if (res.status !== "rejected") {
+    // 待确认时也先渲染原文模型
+  }
+  handleResult(res);
+}
+
+// ── 事件绑定 ──
+$("drop").onclick = () => $("file").click();
+$("file").onchange = (e) => submitFile(e.target.files[0]);
+$("drop").ondragover = (e) => { e.preventDefault(); $("drop").classList.add("hover"); };
+$("drop").ondragleave = () => $("drop").classList.remove("hover");
+$("drop").ondrop = (e) => { e.preventDefault(); $("drop").classList.remove("hover"); submitFile(e.dataTransfer.files[0]); };
+document.onpaste = (e) => {
+  const items = (e.clipboardData || {}).items || [];
+  for (const it of items) if (it.type.startsWith("image/")) { submitFile(it.getAsFile()); break; }
+};
+$("btnSubmit").disabled = false;
+$("btnSubmit").onclick = () => { $("file").click(); };
+$("btnCancel").onclick = async () => { const r = await api("/api/cancel", {}); handleResult(r); };
+$("tabCompare").onclick = async () => { const s = await api("/api/view", { view: "compare" }); setTabs("compare"); render(s); };
+$("tabOverlay").onclick = async () => { const s = await api("/api/view", { view: "overlay" }); setTabs("overlay"); render(s); };
+function setTabs(v) { $("tabCompare").classList.toggle("on", v === "compare"); $("tabOverlay").classList.toggle("on", v === "overlay"); }
+$("btnRetryAll").onclick = async () => { const r = await api("/api/retry_all", {}); handleResult(r); };
+$("btnCopyAll").onclick = async () => {
+  const r = await api("/api/export", { mode: "plain_translation" });
+  if (navigator.clipboard) navigator.clipboard.writeText(r.text || "");
+  showMsg("已复制全部译文（失败/跳过块以原文呈现）", "info");
+};
+$("btnExport").onclick = refreshExport;
+$("exportMode").onchange = refreshExport;
+$("tbody").onclick = async (e) => {
+  const btn = e.target.closest("button");
+  if (btn) {
+    e.stopPropagation();
+    const id = btn.dataset.id, act = btn.dataset.act;
+    if (act === "retry") { handleResult(await api("/api/retry", { block_id: id })); }
+    else if (act === "edit") {
+      const cur = prompt("修改该块原文（沿用原块 ID，改完自动重译）：");
+      if (cur !== null) handleResult(await api("/api/edit", { block_id: id, new_text: cur }));
+    } else if (act === "expand") { const s = await api("/api/expand", { block_id: id }); render(s); }
+    return;
+  }
+  const tr = e.target.closest("tr.item");
+  if (tr) locate(tr.children[1].textContent);
+};
+
+api("/api/init", {}).then(s => {
+  const sel = $("target");
+  (s.targets || []).forEach(t => { const o = document.createElement("option"); o.value = t; o.textContent = t; sel.appendChild(o); });
+  sel.value = s.default_target || "en";
+});
+</script>
+</body>
+</html>

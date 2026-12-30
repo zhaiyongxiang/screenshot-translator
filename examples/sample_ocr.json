@@ -1,0 +1,74 @@
+[
+  {
+    "bbox": [
+      24,
+      18,
+      420,
+      30
+    ],
+    "text": "Quarterly Production Report",
+    "lang": "en",
+    "confidence": 0.97,
+    "block_type": "title"
+  },
+  {
+    "bbox": [
+      40,
+      100,
+      580,
+      30
+    ],
+    "text": "Output reached 12,480 units, up 8.2% quarter over quarter.",
+    "lang": "en",
+    "confidence": 0.94,
+    "block_type": "paragraph"
+  },
+  {
+    "bbox": [
+      40,
+      170,
+      780,
+      26
+    ],
+    "text": "Downtime was mainly caused by tool wear on line 3.",
+    "lang": "en",
+    "confidence": 0.61,
+    "block_type": "paragraph"
+  },
+  {
+    "bbox": [
+      40,
+      214,
+      720,
+      26
+    ],
+    "text": "Contact: zhang.san@example.com / 13812345678",
+    "lang": "en",
+    "confidence": 0.92,
+    "block_type": "paragraph"
+  },
+  {
+    "bbox": [
+      40,
+      330,
+      220,
+      42
+    ],
+    "text": "View details",
+    "lang": "en",
+    "confidence": 0.93,
+    "block_type": "button"
+  },
+  {
+    "bbox": [
+      760,
+      390,
+      120,
+      20
+    ],
+    "text": "CONFIDENTIAL",
+    "lang": "en",
+    "confidence": 0.55,
+    "block_type": "watermark"
+  }
+]
